@@ -43,6 +43,11 @@ def test_valid_date_value_accepts_dates_and_datetimes(value: str):
         "2000-02-30 00:00:00",
         "2000-01-01 25:00:00",
         "01-01-2000 notatime",
+        "2000-01-01 9:05",
+        "2000-01-01 12:5",
+        "2000-01-01  12:30",
+        "2000-01-01\t12:30",
+        "06/12/2004 08:15:00 ",
     ],
 )
 def test_valid_date_value_rejects_invalid_dates_and_datetimes(value: str):
