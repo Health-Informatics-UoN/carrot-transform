@@ -120,7 +120,7 @@ def sql_source_object(connection: sqlalchemy.engine.Engine | str) -> SourceObjec
                     yield header
 
                     for row in result:
-                        yield list(row)
+                        yield [value for value in row]
 
             return keen_head(sql())
 
