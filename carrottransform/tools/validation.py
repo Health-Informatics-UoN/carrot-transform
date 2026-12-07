@@ -1,4 +1,5 @@
 import datetime
+import re
 
 from carrottransform.tools.logger import logger_setup
 
