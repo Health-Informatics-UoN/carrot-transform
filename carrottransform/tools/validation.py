@@ -30,19 +30,19 @@ def valid_date_value(item: str) -> bool:
 
 _TIME_FORMATS = ("", " %H:%M", " %H:%M:%S", " %H:%M:%S.%f")
 
+# strptime treats any whitespace in the format as "one or more whitespace characters"
+# and allows single-digit hours/minutes/seconds. normalise_to8601 is stricter (one space,
+# two-digit fields), so enforce the same shape here to avoid accepting values whose time
+# would later be silently dropped.
+_DATETIME_SHAPE = re.compile(r"\S+( \d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?)?")
+
 
 def _valid_date_format(item: str, date_format: str) -> bool:
     """
     Check if a date or datetime item parses with the given date format and an optional time suffix.
     """
-    for time_format in _TIME_FORMATS:
-        try:
-            datetime.datetime.strptime(item, date_format + time_format)
-            return True
-        except ValueError:
-            continue
-
-    return False
+    if not _DATETIME_SHAPE.fullmatch(item):
+        return False
 
 
 def _valid_iso_date(item: str) -> bool:
