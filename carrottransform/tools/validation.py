@@ -44,6 +44,15 @@ def _valid_date_format(item: str, date_format: str) -> bool:
     if not _DATETIME_SHAPE.fullmatch(item):
         return False
 
+    for time_format in _TIME_FORMATS:
+        try:
+            datetime.datetime.strptime(item, date_format + time_format)
+            return True
+        except ValueError:
+            continue
+
+    return False
+
 
 def _valid_iso_date(item: str) -> bool:
     """
