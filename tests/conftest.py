@@ -10,6 +10,7 @@ import boto3
 import docker
 import pytest
 import requests
+from docker.models.containers import Container  # for mpypy
 from requests.exceptions import ConnectionError, ConnectTimeout, ReadTimeout, Timeout
 from sqlalchemy import create_engine, text
 
@@ -235,7 +236,7 @@ class PostgreSQLConfig:
 class PostgreSQLContainer:
     """an object used by the fixture to tell a test about their postgres instance"""
 
-    container: docker.models.containers.Container
+    container: Container
     config: PostgreSQLConfig
 
 
