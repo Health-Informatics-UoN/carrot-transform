@@ -236,7 +236,7 @@ class PostgreSQLConfig:
 class PostgreSQLContainer:
     """an object used by the fixture to tell a test about their postgres instance"""
 
-    container: docker.models.containers.Container
+    container: Container
     config: PostgreSQLConfig
 
 
