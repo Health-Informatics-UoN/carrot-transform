@@ -8,9 +8,9 @@ from typing import Generator, Iterable
 
 import boto3
 import docker
-from docker.models.containers import Container # for mpypy
 import pytest
 import requests
+from docker.models.containers import Container  # for mpypy
 from requests.exceptions import ConnectionError, ConnectTimeout, ReadTimeout, Timeout
 from sqlalchemy import create_engine, text
 
