@@ -7,7 +7,7 @@ from carrottransform.tools.concept_helpers import (
 )
 from carrottransform.tools.date_helpers import get_datetime_value
 from carrottransform.tools.logger import logger_setup
-from carrottransform.tools.mapping_types import ConceptMapping
+from carrottransform.tools.mapping_types import ConceptMapping, join_columns
 from carrottransform.tools.types import RecordContext, RecordResult
 from carrottransform.tools.validation import valid_value
 
@@ -146,11 +146,18 @@ class TargetRecordBuilder(ABC):
 
         return True
 
+    def source_value(self, source_field: str) -> str | None:
+        """The source row's value of a column, or None if the source has none"""
+        if source_field not in self.context.srccolmap:
+            return None
+        return self.context.srcdata[self.context.srccolmap[source_field]]
+
     def apply_record_extensions(self, tgtarray: list[str]) -> bool:
         """
         Apply the record-level keys of the v2 block (field_mappings,
-        constant_mappings, references). Returns False if a reference can't be
-        resolved, in which case the record must not be written.
+        constant_mappings, joined_mappings, value_mappings, exclusion_flags,
+        references). Returns False if a reference can't be resolved, in which
+        case the record must not be written.
         See https://carrot.ac.uk/transform/rules_v2_notes_nlp.
         """
         mapping = self.context.v2_mapping
@@ -166,6 +173,18 @@ class TargetRecordBuilder(ABC):
         for dest_field, value in mapping.constant_mappings.items():
             if dest_field in tgtcolmap:
                 tgtarray[tgtcolmap[dest_field]] = str(value)
+
+        # e.g. term_modifiers from a negation and an experiencer column
+        for dest_field, source_fields in mapping.joined_mappings.items():
+            if dest_field in tgtcolmap:
+                tgtarray[tgtcolmap[dest_field]] = join_columns(
+                    source_fields, self.source_value
+                )
+
+        # e.g. term_exists: "N" for a term matching the exclusions, "Y" otherwise
+        for dest_field, flag in mapping.exclusion_flags.items():
+            if dest_field in tgtcolmap:
+                tgtarray[tgtcolmap[dest_field]] = flag.value_for(self.source_value)
 
         for dest_field, lookup in mapping.value_mappings.items():
             if dest_field not in tgtcolmap or lookup.source_field not in srccolmap:
@@ -218,14 +237,7 @@ class TargetRecordBuilder(ABC):
         if derived is None:
             return True
 
-        srccolmap = self.context.srccolmap
-
-        def value_of(source_field: str) -> str | None:
-            if source_field not in srccolmap:
-                return None
-            return self.context.srcdata[srccolmap[source_field]]
-
-        if derived.excludes(value_of):
+        if derived.excludes(self.source_value):
             count_type = "derived_excluded"
         elif not self.context.row_records.get(derived.table):
             count_type = "derived_unlinked"

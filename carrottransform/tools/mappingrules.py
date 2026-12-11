@@ -9,6 +9,7 @@ from carrottransform.tools.mapping_types import (
     ConceptMapping,
     DateMapping,
     DerivedFrom,
+    ExclusionFlag,
     FactRelationshipLink,
     PersonIdMapping,
     RecordKey,
@@ -182,6 +183,27 @@ class MappingRules:
                         )
                         for dest_field, lookup in mappings.get(
                             "value_mappings", {}
+                        ).items()
+                    },
+                    joined_mappings={
+                        dest_field: [str(column) for column in columns]
+                        for dest_field, columns in mappings.get(
+                            "joined_mappings", {}
+                        ).items()
+                    },
+                    exclusion_flags={
+                        dest_field: ExclusionFlag(
+                            exclude_values={
+                                source_field: [str(v) for v in values]
+                                for source_field, values in flag.get(
+                                    "exclude_values", {}
+                                ).items()
+                            },
+                            included=str(flag["included"]),
+                            excluded=str(flag["excluded"]),
+                        )
+                        for dest_field, flag in mappings.get(
+                            "exclusion_flags", {}
                         ).items()
                     },
                 )

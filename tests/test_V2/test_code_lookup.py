@@ -501,3 +501,48 @@ def test_command_line(tmp_path, athena_folder):
     result = CliRunner().invoke(run, common)
     assert result.exit_code != 0
     assert "--vocabulary" in str(result.exception)
+
+
+def test_code_lookup_terms_flag_exclusions_and_join_modifiers(tmp_path, athena_folder):
+    """
+    A code_lookup block keeps the record-level keys Mapper exports with it:
+    term_exists from the exclusions, and term_modifiers joined from columns.
+    """
+    input_dir, output_dir = _inputs(tmp_path), tmp_path / "output"
+    rules = _rules()
+    block = rules["cdm"]["note_nlp"]["nlp.csv"]
+    block["exclusion_flags"] = {
+        "term_exists": {
+            "exclude_values": {"negated": ["true"]},
+            "included": "Y",
+            "excluded": "N",
+        }
+    }
+    block["joined_mappings"] = {"term_modifiers": ["negated", "term"]}
+    rules_file = tmp_path / "rules.json"
+    rules_file.write_text(json.dumps(rules))
+
+    RecordBuilderFactory.clear_person_cache()
+    o = outputs.csv_output_target(output_dir)
+    s = sources.csv_source_object(input_dir, sep=",")
+    result = V2ProcessingOrchestrator(
+        rules_file=rules_file,
+        output=o,
+        inputs=s,
+        person="person",
+        write_mode="w",
+        omop_ddl_file=DDL_54,
+        omop_config_file=CONFIG,
+        vocabulary=FolderVocabulary(athena_folder),
+    ).execute_processing()
+    s.close()
+    o.close()
+    assert result.success
+
+    rows = _read_tsv(output_dir / "note_nlp.tsv")
+    flags = {(r["lexical_variant"], r["term_exists"]) for r in rows}
+    assert ("no MI", "N") in flags
+    assert {flag for term, flag in flags if term != "no MI"} == {"Y"}
+    modifiers = {r["lexical_variant"]: r["term_modifiers"] for r in rows}
+    assert modifiers["no MI"] == "negated=true, term=no MI"
+    assert modifiers["MI"] == "negated=false, term=MI"

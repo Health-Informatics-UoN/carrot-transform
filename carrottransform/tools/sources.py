@@ -162,7 +162,11 @@ def csv_source_object(path: Path, sep: str) -> SourceObject:
             trimmed = False  # are we trimming off the last entry for this object?
             count = -1
 
-            for row in csv.reader(file.open("r", encoding="utf-8-sig"), delimiter=sep):
+            # newline="" so line breaks inside quoted values (e.g. a note's
+            # text) are kept as they are, \r\n included, as the csv module needs
+            for row in csv.reader(
+                file.open("r", encoding="utf-8-sig", newline=""), delimiter=sep
+            ):
                 if count == -1:
                     count = len(row)
                     if row[-1].strip() == "":
@@ -201,7 +205,8 @@ def s3_source_object(coordinate: str, sep: str) -> SourceObject:
 
                 # Stream the content without loading everything into memory
                 stream = obj.get()["Body"]
-                text_stream = io.TextIOWrapper(stream, encoding="utf-8")
+                # newline="" keeps line breaks inside quoted values as they are
+                text_stream = io.TextIOWrapper(stream, encoding="utf-8", newline="")
                 reader = csv.reader(text_stream, delimiter=sep)
 
                 for row in reader:
@@ -241,7 +246,8 @@ def minio_source_object(coordinate: str, sep: str) -> SourceObject:
 
                 # Stream the content without loading everything into memory
                 stream = obj.get()["Body"]
-                text_stream = io.TextIOWrapper(stream, encoding="utf-8")
+                # newline="" keeps line breaks inside quoted values as they are
+                text_stream = io.TextIOWrapper(stream, encoding="utf-8", newline="")
                 reader = csv.reader(text_stream, delimiter=sep)
 
                 for row in reader:
