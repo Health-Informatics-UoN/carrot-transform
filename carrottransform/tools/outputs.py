@@ -2,6 +2,7 @@
 this file contains several "output target" classes. each class is used to write carrot-transform output data in a different way. all classes are operated the same way - so - which output is in use can be selected by the CLICK argument type - also defined in this file.
 """
 
+import csv
 import io
 import logging
 import re
@@ -93,19 +94,33 @@ class OutputTarget:
             self._active[name].close()
 
 
+def tsv_line(record: list[str]) -> str:
+    """
+    One line of the .tsv output. Values holding a tab, a line break or a double
+    quote (e.g. a note's text) are quoted, with any double quotes doubled, so
+    the file can be read back by CSV readers with a tab delimiter (e.g.
+    PostgreSQL's COPY ... (FORMAT csv, DELIMITER E'\\t')). Other values are
+    written as they are.
+    """
+    line = io.StringIO()
+    csv.writer(line, delimiter="\t", lineterminator="\n").writerow(record)
+    return line.getvalue()
+
+
 def csv_output_target(into: Path) -> OutputTarget:
     """creates an instance of the OutputTarget that points at a folder of csv files"""
 
     def start(name: str, header: list[str]):
         path = (into / name).with_suffix(".tsv")
         path.parent.mkdir(parents=True, exist_ok=True)
-        file = path.open("w")
-        file.write("\t".join(header) + "\n")
+        # newline="" so the line breaks inside quoted values are written as given
+        file = path.open("w", newline="")
+        file.write(tsv_line(header))
         return file
 
     def write(item, record):
         require(not isinstance(record, str))
-        item.write("\t".join(record) + "\n")
+        item.write(tsv_line(record))
 
     return OutputTarget(
         start,
@@ -291,14 +306,12 @@ def minio_output_target(coordinate: str) -> OutputTarget:
 
     def start(name: str, header: list[str]):
         s3_tool.new_stream(name)
-        s3_tool.send_chunk(name, ("\t".join(header) + "\n").encode("utf-8"))
+        s3_tool.send_chunk(name, tsv_line(header).encode("utf-8"))
         return name
 
     return OutputTarget(
         start,
-        lambda name, record: s3_tool.send_chunk(
-            name, ("\t".join(record) + "\n").encode("utf-8")
-        ),
+        lambda name, record: s3_tool.send_chunk(name, tsv_line(record).encode("utf-8")),
         lambda name: s3_tool.complete(name),
     )
 
