@@ -95,9 +95,7 @@ class StreamProcessor:
         datetime_sources = file_meta.get("datetime_sources") or (
             [file_meta["datetime_source"]] if file_meta.get("datetime_source") else []
         )
-        if not datetime_sources or (
-            needs_person and not file_meta["person_id_source"]
-        ):
+        if not datetime_sources or (needs_person and not file_meta["person_id_source"]):
             logger.warning(f"Missing date or person ID mapping for {source_filename}")
             return output_counts, rejected_count
 
