@@ -451,6 +451,24 @@ class MappingRules:
 
         return datetime_source, person_id_source
 
+    def get_infile_date_sources(self, infilename: str) -> list[str]:
+        """All distinct date_mapping source fields used for an input file."""
+        if not self.is_v2_format:
+            datetime_source, _ = self._get_infile_date_person_id_v1(infilename)
+            return [datetime_source] if datetime_source else []
+
+        sources: list[str] = []
+        for table_mappings in self.v2_mappings.values():
+            mapping = table_mappings.get(infilename)
+            if (
+                mapping
+                and mapping.date_mapping
+                and mapping.date_mapping.source_field
+                and mapping.date_mapping.source_field not in sources
+            ):
+                sources.append(mapping.date_mapping.source_field)
+        return sources
+
     def _get_infile_date_person_id_v1(self, infilename: str) -> tuple[str, str]:
         """Get datetime and person_id source fields for v1 format (legacy method)"""
         outfilenames, outdata = self.parse_rules_src_to_tgt(infilename)

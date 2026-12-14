@@ -92,7 +92,10 @@ class StreamProcessor:
             self.cache.target_metadata_cache[target]["person_id_col"] is not None
             for target in applicable_targets
         )
-        if not file_meta["datetime_source"] or (
+        datetime_sources = file_meta.get("datetime_sources") or (
+            [file_meta["datetime_source"]] if file_meta.get("datetime_source") else []
+        )
+        if not datetime_sources or (
             needs_person and not file_meta["person_id_source"]
         ):
             logger.warning(f"Missing date or person ID mapping for {source_filename}")
@@ -103,13 +106,16 @@ class StreamProcessor:
             column_headers = next(source)
             input_column_map = self.context.omopcdm.get_column_map(column_headers)
 
-            # Validate required columns exist
-            datetime_col_idx = input_column_map.get(file_meta["datetime_source"])
-            if datetime_col_idx is None:
-                logger.warning(
-                    f"Date field {file_meta['datetime_source']} not found in {source_filename}"
-                )
-                return output_counts, rejected_count
+            # Validate required date columns exist
+            datetime_col_indices: list[int] = []
+            for date_source in datetime_sources:
+                col_idx = input_column_map.get(date_source)
+                if col_idx is None:
+                    logger.warning(
+                        f"Date field {date_source} not found in {source_filename}"
+                    )
+                    return output_counts, rejected_count
+                datetime_col_indices.append(col_idx)
 
             # Stream process each row
             for input_data in source:
@@ -118,7 +124,7 @@ class StreamProcessor:
                     input_data,
                     input_column_map,
                     applicable_targets,
-                    datetime_col_idx,
+                    datetime_col_indices,
                     file_meta,
                 )
 
@@ -138,7 +144,7 @@ class StreamProcessor:
         input_data: list[str],
         input_column_map: CaseInsensitiveDict[str, int],
         applicable_targets: Set[str],
-        datetime_col_idx: int,
+        datetime_col_indices: list[int],
         file_meta: dict[str, Any],
     ) -> Tuple[dict[str, int], int]:
         """Process single row and write directly to all applicable output files"""
@@ -153,20 +159,21 @@ class StreamProcessor:
             count_type="input_count",
         )
 
-        # Normalize date once
-        fulldate = normalise_to8601(input_data[datetime_col_idx])
-        if fulldate is None:
-            self.context.metrics.increment_key_count(
-                source=source_filename,
-                fieldname="all",
-                tablename="all",
-                concept_id="all",
-                additional="",
-                count_type="input_date_fields",
-            )
-            return {}, 1
-
-        input_data[datetime_col_idx] = fulldate
+        # Normalize dates once per row (e.g. a note_nlp file has both
+        # nlp_datetime and the table's date_event for derived records)
+        for col_idx in datetime_col_indices:
+            fulldate = normalise_to8601(input_data[col_idx])
+            if fulldate is None:
+                self.context.metrics.increment_key_count(
+                    source=source_filename,
+                    fieldname="all",
+                    tablename="all",
+                    concept_id="all",
+                    additional="",
+                    count_type="input_date_fields",
+                )
+                return {}, 1
+            input_data[col_idx] = fulldate
 
         # Records derived from other records are linked within one source row
         self.context.row_records.clear()

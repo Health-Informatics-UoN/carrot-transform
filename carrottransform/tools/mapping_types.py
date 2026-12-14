@@ -167,6 +167,7 @@ class V2TableMapping:
             or self.references
             or self.value_mappings
             or self.joined_mappings
+            or self.exclusion_flags
         )
 
     @property

@@ -150,7 +150,8 @@ class TargetRecordBuilder(ABC):
         """The source row's value of a column, or None if the source has none"""
         if source_field not in self.context.srccolmap:
             return None
-        return self.context.srcdata[self.context.srccolmap[source_field]]
+        value = self.context.srcdata[self.context.srccolmap[source_field]]
+        return None if value is None else str(value)
 
     def apply_record_extensions(self, tgtarray: list[str]) -> bool:
         """
@@ -189,7 +190,8 @@ class TargetRecordBuilder(ABC):
         for dest_field, lookup in mapping.value_mappings.items():
             if dest_field not in tgtcolmap or lookup.source_field not in srccolmap:
                 continue
-            value = self.context.srcdata[srccolmap[lookup.source_field]]
+            raw_value = self.context.srcdata[srccolmap[lookup.source_field]]
+            value = "" if raw_value is None else str(raw_value)
             concept_id = lookup.concept_for(value)
             if concept_id is not None:
                 tgtarray[tgtcolmap[dest_field]] = str(concept_id)

@@ -35,11 +35,13 @@ class StreamingLookupCache:
             datetime_source, person_id_source = (
                 self.mappingrules.get_infile_date_person_id(input_file)
             )
+            datetime_sources = self.mappingrules.get_infile_date_sources(input_file)
 
             data_fields = self.mappingrules.get_infile_data_fields(input_file)
 
             cache[input_file] = {
                 "datetime_source": datetime_source,
+                "datetime_sources": datetime_sources,
                 "person_id_source": person_id_source,
                 "data_fields": data_fields,
             }

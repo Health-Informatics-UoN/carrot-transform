@@ -244,3 +244,58 @@ def test_exclusion_flag_and_joined_columns_helpers():
     assert flag.value_for(value_of) == "N"
     assert flag.value_for({"neg": "no"}.get) == "Y"
     assert join_columns(["neg", "who", "other"], value_of) == "neg=Yes"
+
+
+def test_nlp_datetime_and_derived_date_are_both_normalised(tmp_path):
+    """A note_nlp file has two date columns (nlp_datetime and date_event); both
+    must go through normalise_to8601 like any other date column."""
+    input_dir, output_dir = tmp_path / "input", tmp_path / "output"
+    input_dir.mkdir()
+    _write_csv(
+        input_dir / "person.csv",
+        [["patient_id", "birth_date", "sex"], ["p1", "01/01/1970", "F"]],
+    )
+    _write_csv(
+        input_dir / "notes.csv",
+        [
+            ["note_ref", "patient_id", "note_date", "title", "text"],
+            ["N-1", "p1", "10/01/2025", "Letter", "Seen today."],
+        ],
+    )
+    _write_csv(
+        input_dir / "nlp.csv",
+        [
+            ["note_ref", "patient_id", "note_date", "run_date", "term"]
+            + ["negation", "experiencer"],
+            ["N-1", "p1", "10/01/2025", "11/01/2025", "MI", "false", "patient"],
+            ["N-1", "p1", "10/01/2025", "not-a-date", "MI", "false", "patient"],
+        ],
+    )
+    rules_file = tmp_path / "rules.json"
+    rules_file.write_text(json.dumps(_rules(EXCLUSIONS)))
+
+    RecordBuilderFactory.clear_person_cache()
+    o = outputs.csv_output_target(output_dir)
+    s = sources.csv_source_object(input_dir, sep=",")
+    result = V2ProcessingOrchestrator(
+        rules_file=rules_file,
+        output=o,
+        inputs=s,
+        person="person",
+        write_mode="w",
+        omop_ddl_file=DDL_54,
+        omop_config_file=CONFIG,
+    ).execute_processing()
+    s.close()
+    o.close()
+    assert result.success
+
+    nlp = _read_tsv(output_dir / "note_nlp.tsv")
+    assert len(nlp) == 1
+    assert nlp[0]["nlp_date"] == "2025-01-11"
+    assert nlp[0]["nlp_datetime"] == "2025-01-11 00:00:00"
+
+    conditions = _read_tsv(output_dir / "condition_occurrence.tsv")
+    assert len(conditions) == 1
+    assert conditions[0]["condition_start_date"] == "2025-01-10"
+    assert conditions[0]["condition_start_datetime"] == "2025-01-10 00:00:00"
