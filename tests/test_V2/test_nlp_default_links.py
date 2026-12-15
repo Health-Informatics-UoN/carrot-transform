@@ -63,7 +63,7 @@ def _expected(out: Path, nlp_domain, domain, rel, rev) -> list[tuple[str, ...]]:
         r["condition_concept_id"]: r["condition_occurrence_id"]
         for r in _read_tsv(out / "condition_occurrence.tsv")
     }
-    expected = []
+    expected: list[tuple[str, ...]] = []
     for term, concept in (("MI", MI), ("diabetes", DIAB_A), ("diabetes", DIAB_B)):
         nlp, cond = nlp_id[(term, str(concept))], condition_id[str(concept)]
         expected += [
