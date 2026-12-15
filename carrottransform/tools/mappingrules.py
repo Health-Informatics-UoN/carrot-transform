@@ -17,6 +17,7 @@ from carrottransform.tools.mapping_types import (
     V2TableMapping,
     ValueMapping,
 )
+from carrottransform.tools.nlp_links import CONFIG_KEY, NlpLinkSettings
 from carrottransform.tools.omopcdm import OmopCDM
 
 logger = logger_setup()
@@ -40,6 +41,8 @@ class MappingRules:
         if prepare is not None:
             self.rules_data = prepare(self.rules_data)
         self.omopcdm = omopcdm
+        # Default fact_relationship links for records derived from note_nlp
+        self.nlp_links = NlpLinkSettings.from_config(omopcdm.get_columns(CONFIG_KEY))
 
         # Detect format version and parse accordingly
         self.is_v2_format = self._is_v2_format()
@@ -147,20 +150,9 @@ class MappingRules:
                                 "exclude_values", {}
                             ).items()
                         },
-                        fact_relationship=FactRelationshipLink(
-                            domain_concept_id=int(link["domain_concept_id"]),
-                            source_domain_concept_id=int(
-                                link["source_domain_concept_id"]
-                            ),
-                            relationship_concept_id=int(
-                                link["relationship_concept_id"]
-                            ),
-                            reverse_relationship_concept_id=int(
-                                link["reverse_relationship_concept_id"]
-                            ),
-                        )
-                        if link
-                        else None,
+                        fact_relationship=self._fact_relationship_link(
+                            table_name, source_table, derived["table"], link
+                        ),
                     )
 
                 v2_mappings[table_name][source_table] = V2TableMapping(
@@ -212,6 +204,70 @@ class MappingRules:
         self._check_derived_from(v2_mappings)
 
         return v2_mappings
+
+    def _fact_relationship_link(
+        self,
+        table: str,
+        source_table: str,
+        derived_from_table: str,
+        link: dict[str, Any] | None,
+    ) -> FactRelationshipLink | None:
+        """
+        How records of `table` derived from `derived_from_table` are linked in
+        fact_relationship: as the rules' `fact_relationship` says, or for
+        records derived from note_nlp, by the default link (see nlp_links.py).
+        A domain_concept_id left out of the rules is the table's domain.
+        """
+        settings = self.nlp_links
+        if link is None and (derived_from_table != "note_nlp" or not settings.enabled):
+            return None
+
+        link = link or {}
+        domain = link.get("domain_concept_id")
+        if domain is None:
+            domain = settings.domain_concept_ids.get(table)
+        if domain is None:
+            logger.warning(
+                f"No domain concept for {table} (add it to "
+                f"note_nlp_links.domain_concept_ids in the OMOP config); records "
+                f"derived from {source_table} won't be linked in fact_relationship"
+            )
+            return None
+
+        def concept(key: str, default: int) -> int:
+            value = link.get(key)
+            return default if value is None else int(value)
+
+        return FactRelationshipLink(
+            domain_concept_id=int(domain),
+            source_domain_concept_id=concept(
+                "source_domain_concept_id", settings.note_nlp_domain_concept_id
+            ),
+            relationship_concept_id=concept(
+                "relationship_concept_id", settings.relationship_concept_id
+            ),
+            reverse_relationship_concept_id=concept(
+                "reverse_relationship_concept_id",
+                settings.reverse_relationship_concept_id,
+            ),
+        )
+
+    def fact_relationship_concept_ids(self) -> set[int]:
+        """Every concept id used by the fact_relationship links of the rules"""
+        ids: set[int] = set()
+        for mappings in self.v2_mappings.values():
+            for mapping in mappings.values():
+                link = mapping.derived_from and mapping.derived_from.fact_relationship
+                if link:
+                    ids.update(
+                        (
+                            link.domain_concept_id,
+                            link.source_domain_concept_id,
+                            link.relationship_concept_id,
+                            link.reverse_relationship_concept_id,
+                        )
+                    )
+        return ids
 
     def dump_parsed_rules(self):
         return json.dumps(self.parsed_rules, indent=2)

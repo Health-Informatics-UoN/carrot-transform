@@ -138,7 +138,7 @@ def _rules(fact_relationship: bool = True) -> dict:
     }
 
 
-def _run(tmp_path: Path, rules: dict) -> Path:
+def _run(tmp_path: Path, rules: dict, config: Path = CONFIG) -> Path:
     input_dir, output_dir = tmp_path / "input", tmp_path / "output"
     input_dir.mkdir()
     _write_csv(
@@ -214,7 +214,7 @@ def _run(tmp_path: Path, rules: dict) -> Path:
         person="person",
         write_mode="w",
         omop_ddl_file=DDL_54,
-        omop_config_file=CONFIG,
+        omop_config_file=config,
     ).execute_processing()
     s.close()
     o.close()
@@ -281,11 +281,15 @@ def test_fact_relationship_links_both_ways_by_concept(out):
     assert links == expected
 
 
-def test_without_fact_relationship_records_are_gated_but_not_linked(tmp_path):
+def test_without_fact_relationship_records_are_gated_and_linked_by_default(
+    tmp_path,
+):
+    # Records derived from note_nlp are linked with the config's default
+    # concepts (see test_nlp_default_links.py)
     out = _run(tmp_path, _rules(fact_relationship=False))
 
     assert len(_read_tsv(out / "condition_occurrence.tsv")) == 3
-    assert not (out / "fact_relationship.tsv").exists()
+    assert len(_read_tsv(out / "fact_relationship.tsv")) == 6
 
 
 def _parse(rules: dict, tmp_path: Path) -> MappingRules:

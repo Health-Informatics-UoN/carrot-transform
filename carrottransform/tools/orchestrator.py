@@ -386,6 +386,30 @@ class V2ProcessingOrchestrator:
 
         return person_lookup, rejected_person_count
 
+    def _write_custom_concepts(self):
+        """
+        Write the custom concepts the fact_relationship links use (e.g. the
+        note_nlp domain) to the concept table, unless the OMOP config says not
+        to. See nlp_links.py.
+        """
+        settings = self.mappingrules.nlp_links
+        columns = self.omopcdm.get_omop_column_list("concept")
+        require(bool(columns), "need columns for concept")
+        rows = settings.custom_concept_rows(
+            self.mappingrules.fact_relationship_concept_ids(), columns
+        )
+        if not rows:
+            return
+        handle = self._output.start("concept", columns)
+        for row in rows:
+            handle.write(row)
+        handle.close()
+        logger.info(
+            f"TARGET: concept: output count {len(rows)} (custom concepts used "
+            "by fact_relationship; set note_nlp_links.write_custom_concepts to "
+            "false in the OMOP config if your vocabulary already has them)"
+        )
+
     # count type -> (log level, why records weren't written)
     SKIPPED_RECORD_REASONS = {
         "invalid_references": (
@@ -478,6 +502,9 @@ class V2ProcessingOrchestrator:
                 logger.info(f"TARGET: {target_file}: output count {count}")
             for table, count in context.link_counts.items():
                 logger.info(f"TARGET: {table}: output count {count}")
+
+            if context.link_counts.get("fact_relationship"):
+                self._write_custom_concepts()
 
             self._log_skipped_records()
 

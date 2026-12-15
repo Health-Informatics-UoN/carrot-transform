@@ -26,6 +26,9 @@ already mapped in the rules keep their mappings.
             }
         }
     }
+
+`fact_relationship` is optional: derived records are linked to their note_nlp
+records by default, with the concepts of the OMOP config (see nlp_links.py).
 """
 
 import copy
@@ -267,15 +270,22 @@ def _add_derived(
         domain_concept = (
             (link or {}).get("domain_concept_ids", {}).get(domain_table.table)
         )
-        if link and domain_concept:
+        if link:
+            # Without a fact_relationship, or a domain for this table, the
+            # defaults of the OMOP config fill them in (see nlp_links.py)
             derived_from["fact_relationship"] = {
-                "domain_concept_id": int(domain_concept),
-                "source_domain_concept_id": int(link["source_domain_concept_id"]),
-                "relationship_concept_id": int(link["relationship_concept_id"]),
-                "reverse_relationship_concept_id": int(
-                    link["reverse_relationship_concept_id"]
-                ),
+                key: int(link[key])
+                for key in (
+                    "source_domain_concept_id",
+                    "relationship_concept_id",
+                    "reverse_relationship_concept_id",
+                )
+                if link.get(key) is not None
             }
+            if domain_concept:
+                derived_from["fact_relationship"]["domain_concept_id"] = int(
+                    domain_concept
+                )
         block["derived_from"] = derived_from
         cdm[domain_table.table][source_table] = block
 
